@@ -29,6 +29,21 @@ from tianshu.models.gat import EdgeAwareGAT, EdgeAwareGATLayer
 from tianshu.models.tianshu_model import TianShuModel, TianShuConfig, TianShuBatch
 from tianshu.models.collate import collate_charts, chart_to_tensors
 from tianshu.models.ft_transformer import FTTransformer, FTTransformerConfig, FlatMLP
+from tianshu.models.mamba_temporal import (
+    MambaTemporalHead,
+    MambaTemporalConfig,
+    SelectiveSSM,
+    MambaBlock,
+    build_temporal_features_from_chart,
+    TEMPORAL_STEP_DIM,
+)
+from tianshu.models.attention_viz import (
+    AttentionExtractor,
+    AttentionCapture,
+    attention_to_palace_matrix,
+    analyze_structure_alignment,
+    extract_and_analyze,
+)
 
 __all__ = [
     "StarEmbedding",
@@ -43,4 +58,15 @@ __all__ = [
     "FTTransformer",
     "FTTransformerConfig",
     "FlatMLP",
+    "MambaTemporalHead",
+    "MambaTemporalConfig",
+    "SelectiveSSM",
+    "MambaBlock",
+    "build_temporal_features_from_chart",
+    "TEMPORAL_STEP_DIM",
+    "AttentionExtractor",
+    "AttentionCapture",
+    "attention_to_palace_matrix",
+    "analyze_structure_alignment",
+    "extract_and_analyze",
 ]

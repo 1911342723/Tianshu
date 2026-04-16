@@ -11,7 +11,7 @@
   ✅ 十四主星（紫微系 6 + 天府系 8）
   ✅ 生年四化
   ✅ 大限起止
-  ⚠  辅星（禄存、擎羊、陀罗、火铃、左右、昌曲、魁钺、空劫、天马）—— 仅实现一部分
+  ✅ 辅星（禄存、擎羊、陀罗、火铃、左右、昌曲、魁钺、空劫、天马）
   ⬜ 神煞小星（咸池、华盖、天喜、红鸾等）—— Phase 2
 
 验证策略：用颜.md、方.md 的真实盘作为回归基准，任何修改须通过 test。
@@ -31,6 +31,7 @@ from tianshu.ziwei.schema import (
     BirthInfo,
     Brightness,
     Chart,
+    Flow,
     MajorPeriod,
     Palace,
     PalaceName,
@@ -40,6 +41,16 @@ from tianshu.ziwei.schema import (
     Star,
     StarKind,
 )
+from tianshu.ziwei.aux_tables import (
+    dikong_dijie,
+    huoxing_lingxing,
+    lucun_qingyang_tuoluo,
+    tiankui_tianyue,
+    tianma,
+    wenchang_wenqu_by_hour,
+    zuofu_youbi,
+)
+from tianshu.ziwei.brightness_table import lookup_brightness
 from tianshu.ziwei.tables import (
     JU_NAME,
     TIANFU_SERIES_OFFSETS,
@@ -68,6 +79,23 @@ class BirthSpec:
     day_stem: str | None = None     # 日干（可选，仅对盲派/八字需要）
     day_branch: str | None = None   # 日支（可选）
     gender: Literal["男", "女"] = "男"
+
+
+# ==================================================================
+# 庙旺查询
+# ==================================================================
+_BRIGHTNESS_MAP: dict[str, Brightness] = {
+    "庙": Brightness.MIAO, "旺": Brightness.WANG, "得": Brightness.DE,
+    "利": Brightness.LI, "平": Brightness.PING, "不": Brightness.BU, "陷": Brightness.XIAN,
+}
+
+
+def _get_brightness(star_name: str, branch: str) -> Brightness | None:
+    """查询星曜庙旺，返回 Brightness 枚举或 None。"""
+    val = lookup_brightness(star_name, branch)
+    if val is None:
+        return None
+    return _BRIGHTNESS_MAP.get(val)
 
 
 # ==================================================================
@@ -131,6 +159,56 @@ def place_main_stars(ju: int, lunar_day: int) -> dict[int, list[str]]:
 
 
 # ==================================================================
+# 辅星布局
+# ==================================================================
+def place_aux_stars(
+    year_stem: str,
+    year_branch: str,
+    lunar_month: int,
+    hour_branch: str,
+) -> dict[int, list[tuple[str, StarKind]]]:
+    """返回 {地支索引: [(星名, StarKind), ...]}。"""
+    result: dict[int, list[tuple[str, StarKind]]] = {i: [] for i in range(12)}
+
+    # 禄存、擎羊、陀罗
+    lu_idx, qy_idx, tl_idx = lucun_qingyang_tuoluo(year_stem)
+    result[lu_idx].append(("禄存", StarKind.LU_MA))
+    result[qy_idx].append(("擎羊", StarKind.AUX_HARM))
+    result[tl_idx].append(("陀罗", StarKind.AUX_HARM))
+
+    # 天魁、天钺
+    kui_idx, yue_idx = tiankui_tianyue(year_stem)
+    result[kui_idx].append(("天魁", StarKind.AUX_LUCKY))
+    result[yue_idx].append(("天钺", StarKind.AUX_LUCKY))
+
+    # 文昌、文曲（时辰起法）
+    wc_idx, wq_idx = wenchang_wenqu_by_hour(hour_branch)
+    result[wc_idx].append(("文昌", StarKind.AUX_LUCKY))
+    result[wq_idx].append(("文曲", StarKind.AUX_LUCKY))
+
+    # 左辅、右弼
+    zf_idx, yb_idx = zuofu_youbi(lunar_month)
+    result[zf_idx].append(("左辅", StarKind.AUX_LUCKY))
+    result[yb_idx].append(("右弼", StarKind.AUX_LUCKY))
+
+    # 天马
+    tm_idx = tianma(year_branch)
+    result[tm_idx].append(("天马", StarKind.LU_MA))
+
+    # 火星、铃星
+    hx_idx, lx_idx = huoxing_lingxing(year_branch, hour_branch)
+    result[hx_idx].append(("火星", StarKind.AUX_HARM))
+    result[lx_idx].append(("铃星", StarKind.AUX_HARM))
+
+    # 地空、地劫
+    dk_idx, dj_idx = dikong_dijie(hour_branch)
+    result[dk_idx].append(("地空", StarKind.AUX_HARM))
+    result[dj_idx].append(("地劫", StarKind.AUX_HARM))
+
+    return result
+
+
+# ==================================================================
 # 十二宫命名（按命宫逆时针逐宫命名：命、兄、夫、子、财、疾、迁、交、官、田、福、父）
 # ==================================================================
 _PALACE_NAMES_ORDER: tuple[PalaceName, ...] = (
@@ -149,8 +227,62 @@ def assign_palace_names(ming_branch_idx: int) -> dict[int, PalaceName]:
 
 
 # ==================================================================
-# 大限范围
+# 大限范围 + 流年
 # ==================================================================
+# 60 甲子循环（用于推算流年干支）
+_SIXTY_JIAZI: list[str] = [
+    HEAVENLY_STEMS[i % 10] + EARTHLY_BRANCHES[i % 12] for i in range(60)
+]
+_JIAZI_IDX: dict[str, int] = {gz: i for i, gz in enumerate(_SIXTY_JIAZI)}
+
+
+def _year_ganzhi(year: int) -> str:
+    """公历年份 → 干支。以 4 年为甲子起点（公元 4 年 = 甲子年）。"""
+    idx = (year - 4) % 60
+    return _SIXTY_JIAZI[idx]
+
+
+def _compute_flows(
+    mp_start_year: int,
+    mp_end_year: int,
+    mp_start_age: int,
+    forward: bool,
+    ming_branch_idx: int,
+    palace_stems: dict[str, str],
+) -> list[Flow]:
+    """生成一个大限内的 10 个流年。
+
+    流年命宫：以流年地支为命宫地支。
+    流年四化：由流年天干决定。
+    """
+    flows: list[Flow] = []
+    for y in range(mp_start_year, mp_end_year + 1):
+        age = mp_start_age + (y - mp_start_year)
+        ygz = _year_ganzhi(y)
+        y_stem = ygz[0]
+        y_branch = ygz[1]
+        # 流年命宫 = 流年地支所在宫位
+        fy_branch_idx = _branch_idx(y_branch)
+        fy_branch = _idx_to_branch(fy_branch_idx)
+        fy_stem = palace_stems[fy_branch]
+        fy_ganzhi = fy_stem + fy_branch
+        # 流年四化
+        fy_sihua_stars = SIHUA_BY_STEM[y_stem]
+        flows.append(Flow(
+            year=y,
+            age_xu=age,
+            year_ganzhi=ygz,
+            palace_ganzhi=fy_ganzhi,
+            sihua=[
+                (SihuaType.LU, fy_sihua_stars[0]),
+                (SihuaType.QUAN, fy_sihua_stars[1]),
+                (SihuaType.KE, fy_sihua_stars[2]),
+                (SihuaType.JI, fy_sihua_stars[3]),
+            ],
+        ))
+    return flows
+
+
 def compute_major_periods(
     ju: int,
     gender: Literal["男", "女"],
@@ -182,6 +314,14 @@ def compute_major_periods(
         syear = start_year - 1 + start_age
         eyear = start_year - 1 + end_age
         sihua_stars = SIHUA_BY_STEM[stem]
+        flows = _compute_flows(
+            mp_start_year=syear,
+            mp_end_year=eyear,
+            mp_start_age=start_age,
+            forward=forward,
+            ming_branch_idx=ming_branch_idx,
+            palace_stems=palace_stems,
+        )
         out.append(
             MajorPeriod(
                 index=i + 1,
@@ -196,6 +336,7 @@ def compute_major_periods(
                     (SihuaType.KE, sihua_stars[2]),
                     (SihuaType.JI, sihua_stars[3]),
                 ],
+                flows=flows,
             )
         )
     return out
@@ -229,9 +370,23 @@ def compute_chart(
     # 5. 主星布局
     stars_by_branch = place_main_stars(ju, spec.lunar_day)
 
+    # 5b. 辅星布局
+    aux_by_branch = place_aux_stars(
+        spec.year_stem, spec.year_branch, spec.lunar_month, spec.hour_branch,
+    )
+
     # 6. 生年四化
     lu, quan, ke, ji = SIHUA_BY_STEM[spec.year_stem]
     sihua_map: dict[str, SihuaType] = {lu: SihuaType.LU, quan: SihuaType.QUAN, ke: SihuaType.KE, ji: SihuaType.JI}
+
+    # 6b. 来因宫 = 从寅宫起顺数，第一个宫干等于生年天干的宫位
+    laiyin_branch_idx: int | None = None
+    for i in range(12):
+        bi = (2 + i) % 12  # 从寅(idx=2)开始
+        branch_i = _idx_to_branch(bi)
+        if palace_stems[branch_i] == spec.year_stem:
+            laiyin_branch_idx = bi
+            break
 
     # 7. 构建 Palace 对象
     palaces: dict[PalaceName, Palace] = {}
@@ -239,19 +394,36 @@ def compute_chart(
         branch = _idx_to_branch(branch_idx)
         pname = palace_names_by_branch[branch_idx]
         stem = palace_stems[branch]
-        stars: list[Star] = []
+        # 主星
+        main_stars: list[Star] = []
         for star_name in stars_by_branch[branch_idx]:
             sihua_list: list[Sihua] = []
             if star_name in sihua_map:
                 sihua_list.append(
                     Sihua(type=sihua_map[star_name], source=SihuaSource.SHENG_NIAN)
                 )
-            stars.append(
+            main_stars.append(
                 Star(
                     name=star_name,
                     kind=StarKind.MAIN,
-                    brightness=None,  # 庙旺表尚未加入——Phase 2 补充
+                    brightness=_get_brightness(star_name, branch),
                     sihua=sihua_list,
+                )
+            )
+        # 辅星
+        aux_stars: list[Star] = []
+        for star_name, star_kind in aux_by_branch[branch_idx]:
+            sihua_list_aux: list[Sihua] = []
+            if star_name in sihua_map:
+                sihua_list_aux.append(
+                    Sihua(type=sihua_map[star_name], source=SihuaSource.SHENG_NIAN)
+                )
+            aux_stars.append(
+                Star(
+                    name=star_name,
+                    kind=star_kind,
+                    brightness=_get_brightness(star_name, branch),
+                    sihua=sihua_list_aux,
                 )
             )
         palaces[pname] = Palace(
@@ -259,7 +431,9 @@ def compute_chart(
             stem=stem,
             branch=branch,
             is_body_palace=(branch_idx == body_idx),
-            main_stars=stars,
+            is_laiyin_palace=(branch_idx == laiyin_branch_idx),
+            main_stars=main_stars,
+            aux_stars=aux_stars,
         )
 
     # 8. 大限

@@ -2,6 +2,11 @@
 
 > **不是算命 App，是一套用来验证"命理能否被科学化"的研究代码。**
 
+**项目目标、多维度检验「命运是否可预测」、工程与科学维度、理念与边界** 见 [`docs/PROJECT_VISION.md`](docs/PROJECT_VISION.md)。  
+**七层架构（输入 / 符号先验 / 神经骨干 / 时序 / 因果 / 解释 / 终身学习）** 见 [`docs/ARCHITECTURE_LAYERS.md`](docs/ARCHITECTURE_LAYERS.md)。
+
+**GitHub 仓库名建议：`tianshu`** — 推送步骤见 [`docs/GITHUB.md`](docs/GITHUB.md)。
+
 ## 研究目标（Research Questions）
 
 | ID | 问题 | 可测指标 |

@@ -5,8 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "tianshu"
 version = "0.0.1"
-description = "Life structure modeling research platform"
+description = "天枢 TianShu — 生命结构建模与命理断言可检验性研究平台"
+readme = "README.md"
 requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "TianShu contributors" }]
+keywords = ["ziwei-doushu", "metaphysics", "neuro-symbolic", "graph-neural-network", "research"]
 dependencies = [
   "pydantic>=2.5",
   "numpy>=1.24",
@@ -15,6 +19,11 @@ dependencies = [
   "statsmodels>=0.14",
   "scikit-learn>=1.3",
 ]
+
+[project.urls]
+Homepage = "https://github.com/OWNER/tianshu"
+Repository = "https://github.com/OWNER/tianshu"
+Documentation = "https://github.com/OWNER/tianshu/blob/main/docs/PROJECT_VISION.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]
