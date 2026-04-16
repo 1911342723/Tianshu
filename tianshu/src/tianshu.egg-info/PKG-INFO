@@ -1,0 +1,11 @@
+Metadata-Version: 2.4
+Name: tianshu
+Version: 0.0.1
+Summary: Life structure modeling research platform
+Requires-Python: >=3.10
+Requires-Dist: pydantic>=2.5
+Requires-Dist: numpy>=1.24
+Requires-Dist: pandas>=2.0
+Requires-Dist: scipy>=1.10
+Requires-Dist: statsmodels>=0.14
+Requires-Dist: scikit-learn>=1.3
